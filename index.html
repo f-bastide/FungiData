@@ -1012,7 +1012,6 @@ function confirmEdit() {
   }
   closeModal();
   updateExportBar();
-  if (document.getElementById('tab-history').classList.contains('active')) renderHistory();
   if (newQty <= 1) {
     setTimeout(() => alert('⚠️ Attention stock bas : Merci de prévoir un nouveau cryotube.'), 100);
   }
