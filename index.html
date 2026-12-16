@@ -162,6 +162,30 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
 .qc-ok{color:#1D9E75}.qc-warn{color:#E07B00}
 .qc-link{color:#1D9E75;font-weight:500;cursor:pointer}
 .qc-csv{float:right;font-size:12px;background:none;border:0.5px solid #d0d0c8;border-radius:6px;padding:4px 10px;cursor:pointer;color:#555;font-family:inherit}
+/* --- Page d'identification : fond mycélium animé --- */
+.login-screen{background:radial-gradient(ellipse at 50% 40%,#12392f 0%,#071a17 55%,#030c0b 100%);overflow:auto;padding:16px}
+#mycoCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.login-box{position:relative;margin:auto;width:100%;max-width:370px;background:rgba(255,255,255,.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(160,240,210,.45);border-radius:22px;box-shadow:0 24px 70px rgba(0,0,0,.5),0 0 40px rgba(60,220,170,.18)}
+.login-box .login-field input{border:1px solid #cfdcd6;border-radius:10px;background:#fff;padding:11px 12px}
+.login-btn{background:linear-gradient(135deg,#1D9E75,#0F6E56);border-radius:10px;padding:12px;transition:transform .15s,box-shadow .15s}
+.login-btn:hover{opacity:1;transform:translateY(-1px);box-shadow:0 8px 20px rgba(15,110,86,.35)}
+.login-btn:focus-visible,#mycoPause:focus-visible{outline:2px solid #7be8c4;outline-offset:2px}
+#mycoPause{position:fixed;right:14px;bottom:14px;background:rgba(0,0,0,.35);color:#cfeee2;border:1px solid rgba(160,240,210,.3);border-radius:99px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+/* --- Identité commune (hors fiches et grille) --- */
+body{background:#eef3f0}
+.header{background:#0d3229 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='64' fill='none' stroke='%237be8c4' stroke-opacity='.28'%3E%3Cpath d='M0 50C50 44 70 18 120 24s70 30 130 22 90-34 170-26M60 34c16-16 30-18 52-30M120 24c22 14 30 28 58 36M250 46c14-22 34-26 46-44M300 34c30 4 44 20 70 24'/%3E%3Cg fill='%2396dc50' fill-opacity='.45' stroke='none'%3E%3Ccircle cx='112' cy='5' r='3'/%3E%3Ccircle cx='118' cy='8' r='2.5'/%3E%3Ccircle cx='296' cy='3' r='3'/%3E%3Ccircle cx='372' cy='58' r='2.5'/%3E%3C/g%3E%3C/svg%3E");border:none;border-radius:14px;gap:10px;min-height:60px;flex-wrap:wrap;box-shadow:0 8px 22px rgba(7,26,23,.18)}
+.header::before{content:"FungiSem";color:#fff;font-size:17px;font-weight:700;order:-2}
+.header>div[style*="flex:1"]{order:-1}
+.header>button{background:rgba(255,255,255,.1)!important;color:#e4f7ef!important;border:1px solid rgba(160,240,210,.35)!important}
+.tabs{background:none;border:none;border-bottom:1px solid #cddcd5;border-radius:0;padding:0;overflow-x:auto}
+.tab{border-radius:0;border-bottom:3px solid transparent;padding:10px 12px;white-space:nowrap}
+.tab:hover{color:#0d3229}
+.tab.active{background:none;color:#0d3229;border-bottom-color:#1D9E75;font-weight:600}
+.subtabs{background:#e1ebe6;border:none;border-radius:99px}
+.subtab{border-radius:99px}
+.card{border:1px solid #dbe7e1;border-radius:14px;box-shadow:0 3px 12px rgba(13,50,41,.06)}
+.card .btn{background:#0F6E56;border-radius:10px}
+.card .btn-outline,.search-row input,.filter-group select{border-radius:10px}
 </style>
 <script>
 var PASSWORDS = ['Alternaria43.', 'Belette0330.'];
@@ -302,6 +326,8 @@ document.addEventListener('DOMContentLoaded', function() {
 </head>
 <body>
 <div id="loginScreen" class="login-screen">
+  <canvas id="mycoCanvas" aria-hidden="true"></canvas>
+  <button type="button" id="mycoPause">Figer le fond</button>
   <div class="login-box">
     <div class="login-logo">
       <div style="background:#1D9E75;color:#fff;border-radius:8px;padding:8px 16px;font-size:20px;font-weight:700;display:inline-block;margin-bottom:8px">🍄 FungiSem</div>
@@ -322,6 +348,79 @@ document.addEventListener('DOMContentLoaded', function() {
     <div style="font-size:11px;color:#ccc;margin-top:16px">Accès réservé à l'équipe FungiSem</div>
   </div>
 </div>
+
+<script>
+/* Mycélium animé : hyphes, conidiophores verts (type Trichoderma), conidies muriformes (type Alternaria) */
+(function(){
+  var ls=document.getElementById('loginScreen'), cv=document.getElementById('mycoCanvas'), btn=document.getElementById('mycoPause');
+  var ctx=cv.getContext('2d'), net=document.createElement('canvas'), g=net.getContext('2d');
+  var W,H,tips=[],spores=[],n=0,paused=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function r(a,b){return a+Math.random()*(b-a);}
+  function tip(x,y,a,w){return {x:x,y:y,a:a,w:w,life:r(90,260),len:0};}
+  function colony(){
+    var x=r(0,W),y=r(0,H),k=5;
+    if(Math.random()<.6){ if(Math.random()<.5) x=Math.random()<.5?0:W; else y=Math.random()<.5?0:H; }
+    for(var i=0;i<k;i++) tips.push(tip(x,y,i*6.283/k+r(-.4,.4),r(1.6,2.8)));
+  }
+  function dot(c,x,y,rad,col){c.fillStyle=col;c.beginPath();c.arc(x,y,rad,0,6.283);c.fill();}
+  function trichoderma(x,y,a){
+    [-1.4,0,1.4].forEach(function(d){
+      var ex=x+Math.cos(a+d)*15, ey=y+Math.sin(a+d)*15;
+      g.strokeStyle='rgba(140,230,200,.6)';g.lineWidth=1.2;g.beginPath();g.moveTo(x,y);g.lineTo(ex,ey);g.stroke();
+      for(var i=0;i<9;i++) dot(g,ex+r(-4,4),ey+r(-4,4),r(1.4,2.4),'rgba(150,220,80,.75)');
+    });
+  }
+  function alternaria(c,x,y,a,s,al){
+    c.save();c.translate(x,y);c.rotate(a);c.scale(s,s);
+    c.fillStyle='rgba(196,150,82,'+al+')';c.strokeStyle='rgba(255,222,160,'+al+')';c.lineWidth=.8;
+    c.beginPath();c.moveTo(0,0);c.bezierCurveTo(4,-9,20,-9,28,-2);c.lineTo(44,0);c.lineTo(28,2);c.bezierCurveTo(20,9,4,9,0,0);c.fill();c.stroke();
+    c.beginPath();[7,13,19,25].forEach(function(px,i){var h=[5,7,6,3][i];c.moveTo(px,-h);c.lineTo(px,h);});c.moveTo(7,0);c.lineTo(19,0);c.stroke();
+    c.restore();
+  }
+  function grow(){
+    if(++n%6===0){g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.03)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';}
+    for(var i=tips.length-1;i>=0;i--){
+      var t=tips[i], x=t.x, y=t.y;
+      t.a+=r(-.16,.16); t.x+=Math.cos(t.a)*1.1; t.y+=Math.sin(t.a)*1.1; t.life--; t.len++;
+      g.strokeStyle='rgba(125,225,205,.5)';g.lineWidth=t.w;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.lineTo(t.x,t.y);g.stroke();
+      if(t.len%34===0) dot(g,t.x,t.y,t.w*.55,'rgba(220,255,245,.7)'); /* septums */
+      if(tips.length<90&&Math.random()<.014) tips.push(tip(t.x,t.y,t.a+(Math.random()<.5?-1:1)*r(.8,1.4),Math.max(.7,t.w*.75)));
+      if(t.life<0||t.x<-20||t.x>W+20||t.y<-20||t.y>H+20){
+        var p=Math.random();
+        if(p<.16) trichoderma(t.x,t.y,t.a); else if(p<.26) alternaria(g,t.x,t.y,t.a,r(.6,.9),.8);
+        tips.splice(i,1);
+      }
+    }
+    if(tips.length<14||n%240===0) colony();
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);ctx.drawImage(net,0,0,W,H);
+    tips.forEach(function(t){dot(ctx,t.x,t.y,5,'rgba(120,255,210,.12)');dot(ctx,t.x,t.y,1.8,'#d5fff0');});
+    spores.forEach(function(s){
+      s.y-=s.v; s.x+=Math.sin((n+s.p)/90)*.25; s.a+=.003; if(s.y<-50){s.y=H+50;s.x=r(0,W);}
+      if(s.alt) alternaria(ctx,s.x,s.y,s.a,s.s,.45); else dot(ctx,s.x,s.y,s.s*3,'rgba(160,230,110,.4)');
+    });
+  }
+  function resize(){
+    W=window.innerWidth;H=window.innerHeight;
+    cv.width=net.width=W;cv.height=net.height=H;
+    tips=[];spores=[];
+    for(var i=0;i<34;i++) spores.push({x:r(0,W),y:r(0,H),v:r(.1,.4),p:r(0,600),a:r(0,6.28),s:r(.4,.9),alt:i<9});
+    for(var c=0;c<5;c++) colony();
+    for(var k=0;k<220;k++) grow(); /* réseau déjà visible à l'ouverture */
+    draw();
+  }
+  function loop(){
+    if(ls.style.display==='none') return; /* arrêt après connexion */
+    if(!paused){grow();draw();}
+    requestAnimationFrame(loop);
+  }
+  function label(){btn.textContent=paused?'Animer le fond':'Figer le fond';}
+  btn.onclick=function(){paused=!paused;label();};
+  window.addEventListener('resize',function(){if(ls.style.display!=='none'&&(window.innerWidth!==W||Math.abs(window.innerHeight-H)>150))resize();});
+  label();resize();loop();
+})();
+</script>
 
 <div class="app" id="mainApp" style="display:none">
 <div class="header-img-wrap" style="border-radius:10px;overflow:hidden;margin-bottom:12px;position:relative">
