@@ -186,6 +186,28 @@ body{background:#eef3f0}
 .card{border:1px solid #dbe7e1;border-radius:14px;box-shadow:0 3px 12px rgba(13,50,41,.06)}
 .card .btn{background:#0F6E56;border-radius:10px}
 .card .btn-outline,.search-row input,.filter-group select{border-radius:10px}
+/* --- Résultats et fiches --- */
+.result-card{border:1px solid #dbe7e1;border-left:5px solid #8a94a6;border-radius:14px;box-shadow:0 3px 12px rgba(13,50,41,.06);transition:box-shadow .2s}
+.result-card.g-alt{border-left-color:#b7813a}.result-card.g-tri{border-left-color:#4f9d2f}
+.result-card:hover,.result-card.open{box-shadow:0 8px 24px rgba(13,50,41,.13)}
+.rc-header{padding:14px 18px;gap:10px;flex-wrap:wrap}
+.rc-left{flex-wrap:wrap}
+.accession{font-size:15px;color:#0F6E56}
+.taxon-badge{font-style:italic;font-size:14px;border-radius:99px;padding:4px 12px}
+.result-card.open .rc-header{background:linear-gradient(90deg,#e4f3ec,#fff)}
+.rc-body{padding:2px 18px 18px}
+.section-title{display:flex;align-items:center;gap:8px;color:#0d3229;font-size:12px;margin:20px 0 10px}
+.section-title::after{content:"";flex:1;height:1px;background:#d5e7df}
+.info-grid{gap:8px}
+.info-item{background:#f4f8f6;border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}
+.info-item label{color:#6b7f77}
+.stock-table{border:1px solid #dbe7e1;border-radius:10px}
+.stock-table th{background:#e8f2ed;color:#3d5a50}
+.seq-block{background:#f4f8f6;border-radius:10px}
+.pub-item{background:#f4f8f6;border:none;border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.multi-result-row{border:1px solid #dbe7e1;border-radius:12px;padding:12px 16px;gap:4px;transition:box-shadow .15s,transform .15s}
+.multi-result-row:hover{box-shadow:0 6px 18px rgba(13,50,41,.12);transform:translateY(-1px)}
+@media(max-width:600px){.stock-table{display:block;overflow-x:auto}.multi-result-row{flex-wrap:wrap}}
 </style>
 <script>
 var PASSWORDS = ['Alternaria43.', 'Belette0330.'];
@@ -821,7 +843,8 @@ function renderStrainCard(acc) {
   const s = DB.strains[acc];
   if (!s) return '';
   const tx = taxoNorm(s);
-  return `<div class="result-card" id="card-${escId(acc)}">
+  const gc = ({alternaria:' g-alt',trichoderma:' g-tri'})[String(tx.genus||'').toLowerCase()]||'';
+  return `<div class="result-card${gc}" id="card-${escId(acc)}">
     <div class="rc-header" onclick="toggleCard('${escId(acc)}')">
       <div class="rc-left">
         <span class="accession">${escHtml(acc)}</span>
