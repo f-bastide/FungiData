@@ -686,14 +686,15 @@ async function loadDB() {
 var stockMods = {};
 var editHistory = [];
 var exportedCount = 0;
+var resetId = '';  // change a chaque vidage de l'historique
 
 try {
   const saved = localStorage.getItem('fungisem_v2');
-  if (saved) { const p = JSON.parse(saved); stockMods = p.mods||{}; editHistory = p.history||[]; exportedCount = p.exported||0; }
+  if (saved) { const p = JSON.parse(saved); stockMods = p.mods||{}; editHistory = p.history||[]; exportedCount = p.exported||0; resetId = p.resetId||''; }
 } catch(e) {}
 
 function saveLocal() {
-  try { localStorage.setItem('fungisem_v2', JSON.stringify({mods:stockMods, history:editHistory, exported:exportedCount})); } catch(e){}
+  try { localStorage.setItem('fungisem_v2', JSON.stringify({mods:stockMods, history:editHistory, exported:exportedCount, resetId:resetId})); } catch(e){}
 }
 
 var modalContext = null;
@@ -1770,16 +1771,29 @@ var githubSHA = null;
 function GH_TOKEN() { try { return sessionStorage.getItem('fungisem_ghtoken')||''; } catch(e){return '';} }
 
 async function loadFromGitHub() {
-  if (!GH_TOKEN()) return;
   try {
     showSyncStatus('⏳ Sync...','#888');
-    const r = await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+GH_FILE,
-      {headers:{'Authorization':'token '+GH_TOKEN(),'Accept':'application/vnd.github.v3+json'}});
-    if (r.status===404){showSyncStatus('✅ Connecté','#1D9E75');setTimeout(hideSyncStatus,2000);return;}
-    if (!r.ok) throw new Error('GitHub '+r.status);
-    const d = await r.json();
-    githubSHA = d.sha;
-    const c = JSON.parse(atob(d.content.replace(/\n/g,'')));
+    var c;
+    if (GH_TOKEN()) {
+      const r = await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+GH_FILE,
+        {cache:'no-store', headers:{'Authorization':'token '+GH_TOKEN(),'Accept':'application/vnd.github.v3+json'}});
+      if (r.status===404){showSyncStatus('✅ Connecté','#1D9E75');setTimeout(hideSyncStatus,2000);return;}
+      if (!r.ok) throw new Error('GitHub '+r.status);
+      const d = await r.json();
+      githubSHA = d.sha;
+      c = JSON.parse(decodeURIComponent(escape(atob(d.content.replace(/\n/g,'')))));
+    } else {
+      // consultation : lecture publique, sans token
+      const r = await fetch('https://raw.githubusercontent.com/'+GH_OWNER+'/'+GH_REPO+'/main/'+GH_FILE+'?'+Date.now());
+      if (r.status===404){hideSyncStatus();return;}
+      if (!r.ok) throw new Error('GitHub '+r.status);
+      c = await r.json();
+    }
+    // Historique vide depuis un autre poste : on oublie la copie locale
+    if ((c.resetId||'') !== resetId) {
+      stockMods = {}; editHistory = []; exportedCount = 0;
+      resetId = c.resetId||'';
+    }
     // Merge: combine GitHub history with local entries not yet on GitHub
     const ghHistory = c.history || [];
     const ghDates = new Set(ghHistory.map(h => h.date+'|'+h.time+'|'+h.acc));
@@ -1793,7 +1807,7 @@ async function loadFromGitHub() {
       stockMods[k] = h.newQty;
     });
     exportedCount = c.exported||0;
-    saveLocal(); updateExportBar();
+    saveLocal(); updateExportBar(); renderHistory();
     showSyncStatus('✅ '+editHistory.length+' modifs','#1D9E75');
     setTimeout(hideSyncStatus,3000);
   } catch(e){showSyncStatus('⚠️ '+e.message,'#E07B00');setTimeout(hideSyncStatus,4000);}
@@ -1803,7 +1817,7 @@ async function saveToGitHub() {
   if (!GH_TOKEN()) return;
   try {
     const body={message:'Stock '+new Date().toLocaleString('fr-FR'),
-      content:btoa(unescape(encodeURIComponent(JSON.stringify({mods:stockMods,history:editHistory,exported:exportedCount}))))};
+      content:btoa(unescape(encodeURIComponent(JSON.stringify({mods:stockMods,history:editHistory,exported:exportedCount,resetId:resetId}))))};
     if (githubSHA) body.sha=githubSHA;
     const r=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+GH_FILE,
       {method:'PUT',headers:{'Authorization':'token '+GH_TOKEN(),'Content-Type':'application/json','Accept':'application/vnd.github.v3+json'},body:JSON.stringify(body)});
@@ -1894,30 +1908,26 @@ function adminViderHistorique() {
 }
 
 async function _doViderHistorique() {
-  if (GH_TOKEN()) {
-    try {
-      showSyncStatus('⏳ Suppression sur GitHub...', '#888');
-      const check = await fetch(
-        'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_FILE,
-        {headers: {'Authorization': 'token ' + GH_TOKEN(), 'Accept': 'application/vnd.github.v3+json'}}
-      );
-      if (check.ok) {
-        const d = await check.json();
-        const del = await fetch(
-          'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_FILE,
-          {method: 'DELETE', headers: {'Authorization': 'token ' + GH_TOKEN(), 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json'},
-           body: JSON.stringify({message: 'Historique vidé - ' + new Date().toLocaleString('fr-FR'), sha: d.sha})}
-        );
-        if (del.ok) showSyncStatus('✅ modifications.json supprimé sur GitHub', '#1D9E75');
-        else showSyncStatus('⚠️ Erreur GitHub: ' + del.status, '#E07B00');
-      } else if (check.status === 404) {
-        showSyncStatus('✅ Déjà vide sur GitHub', '#1D9E75');
-      }
-      setTimeout(hideSyncStatus, 3000);
-    } catch(e) { showSyncStatus('⚠️ ' + e.message, '#E07B00'); setTimeout(hideSyncStatus, 3000); }
+  if (!GH_TOKEN()) { alert('Connectez-vous en mode modification (token GitHub) pour vider l\'historique.'); return; }
+  const url = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_FILE;
+  const headers = {'Authorization': 'token ' + GH_TOKEN(), 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json'};
+  const newId = String(Date.now());
+  try {
+    showSyncStatus('⏳ Vidage sur GitHub...', '#888');
+    const check = await fetch(url, {cache:'no-store', headers: headers});
+    if (!check.ok && check.status !== 404) throw new Error('GitHub ' + check.status);
+    const body = {message: 'Historique vidé - ' + new Date().toLocaleString('fr-FR'),
+      content: btoa(JSON.stringify({mods:{}, history:[], exported:0, resetId:newId}))};
+    if (check.ok) body.sha = (await check.json()).sha;
+    const put = await fetch(url, {method: 'PUT', headers: headers, body: JSON.stringify(body)});
+    if (!put.ok) throw new Error('GitHub ' + put.status);
+    githubSHA = (await put.json()).content.sha;
+  } catch(e) {
+    alert('Historique NON vidé : ' + e.message); hideSyncStatus(); return;
   }
-  stockMods = {}; editHistory = []; exportedCount = 0; githubSHA = null;
+  stockMods = {}; editHistory = []; exportedCount = 0; resetId = newId;
   saveLocal(); updateExportBar(); renderHistory();
+  showSyncStatus('✅ Historique vidé', '#1D9E75'); setTimeout(hideSyncStatus, 3000);
 }
 
 // ---- LOGIN ----
